@@ -1,0 +1,59 @@
+name: Multi-App Pipeline
+
+on:
+    push:
+        branches:
+           - main
+        paths-ignore:
+            - '**.md'
+            - 'LICENSE'
+
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+
+    test:
+        uses: ./.github/workflows/test.yml
+    
+    security-scan:
+        needs: test
+        uses: ./.github/workflows/security.yml
+
+    build:
+        needs: [test,security-scan]
+        uses: ./.github/workflows/build.yml
+        secrets:
+            DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+            DOCKERHUB_TOKEN:  ${{ secrets.DOCKERHUB_TOKEN }}
+
+    deploy:
+        needs: build
+        uses: ./.github/workflows/deploy.yml
+        with:
+            ec2_ip: ${{ vars.SERVER_IP }}
+            image_tag: ${{ needs.build.outputs.image_tag }}
+        secrets:
+            private_key: ${{ secrets.private_key }}
+    
+    notify:
+        needs: [test, security-scan, build, deploy]
+        if: always()
+        uses: ./.github/workflows/notify.yml
+        with:
+            ec2_ip: ${{ vars.SERVER_IP }}
+            test_result: ${{ needs.test.result }}
+            security_result: ${{ needs.security-scan.result }}
+            build_result: ${{ needs.build.result }}
+            deploy_result: ${{ needs.deploy.result }}
+            github_repo: ${{ github.repository }}
+            github_repo_id: ${{ github.run_id }}
+        secrets:
+            MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+            MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+            EMAIL: ${{ secrets.EMAIL }}
+
+        

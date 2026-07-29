@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dict-app-ns
+
+resources:
+  - namespace.yml
+  - deployment.yml
+  - service.yml
+  - scaling.yml
+  - servicemonitor.yml
+  - ingress.yml
+
+
+configMapGenerator:
+- name: apache-status-config
+  files:
+    - apache-status.conf

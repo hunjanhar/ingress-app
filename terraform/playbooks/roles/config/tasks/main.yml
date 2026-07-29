@@ -1,0 +1,115 @@
+---
+- name: Update apt packages
+  apt:
+    update_cache: yes
+    upgrade: dist
+
+- name: Install dependencies
+  apt:
+    name:
+      - curl
+      - wget
+      - git
+      - unzip
+      - docker.io
+    state: present
+
+- name: Enable and start Docker service
+  service:
+    name: docker
+    state: started
+    enabled: yes
+
+- name: Add user to docker group
+  user:
+    name: "{{ ansible_user }}"
+    groups: docker
+    append: yes
+
+- name: Reset SSH connection to apply docker group changes
+  meta: reset_connection
+
+- name: Install kubectl
+  shell: |
+    curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+    install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+  args:
+    creates: /usr/local/bin/kubectl
+
+- name: Install minikube
+  shell: |
+    curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+    install minikube-linux-amd64 /usr/local/bin/minikube
+  args:
+    creates: /usr/local/bin/minikube
+
+- name: Check Minikube status
+  shell: minikube status
+  become: no
+  register: minikube_check
+  failed_when: false
+  changed_when: false
+
+- name: Start minikube if not running
+  shell: minikube start --driver=docker --cpus=2 --memory=3000
+  become: no
+  when: "'Running' not in minikube_check.stdout"
+
+- name: Wait for minikube to be ready
+  shell: minikube status --format '{% raw %}{{.Host}}{% endraw %}'
+  become: no
+  register: minikube_status
+  until: minikube_status.stdout == "Running"
+  retries: 15
+  delay: 15
+
+- name: Verify kubectl can connect to minikube
+  shell: kubectl get nodes
+  become: no
+  register: kubectl_status
+  until: "'Ready' in kubectl_status.stdout"
+  retries: 10
+  delay: 15
+
+- name: Install Helm
+  shell: |
+    curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+    chmod +x get_helm.sh
+    ./get_helm.sh
+  args:
+    creates: /usr/local/bin/helm
+
+- name: Verify Helm installation
+  shell: helm version --short
+  become: no
+  register: helm_status
+  until: "'v3' in helm_status.stdout"
+  retries: 5
+  delay: 10
+
+- name: Add Prometheus Helm repo
+  shell: helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+  become: no
+
+- name: Add Nginx Ingress Helm chart repository
+  shell: helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+  become: no
+
+- name: Update Helm repositories
+  shell: helm repo update
+  become: no
+
+- name: Create monitoring namespace
+  shell: kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
+  become: no
+
+- name: Install or Upgrade kube-prometheus-stack via Helm
+  shell: helm upgrade --install prometheus-stack prometheus-community/kube-prometheus-stack --namespace monitoring
+  become: no
+
+- name: Install or Upgrade Nginx Ingress Controller via Helm
+  shell: |
+    helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+      --namespace ingress-nginx \
+      --create-namespace
+  become: no

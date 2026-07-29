@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dict-app-deployment
+  namespace: dict-app-ns
+  labels:
+    app: dict-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dict-app
+  template:
+    metadata:
+      labels:
+        app: dict-app
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+      - name: dict-app
+        image: hunjanhar/dict-app:latest
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+        resources:
+          requests:
+            cpu: "100m"   
+            memory: "64Mi" 
+          limits:
+            memory: "128Mi"
+            cpu: "500m"
+        ports:
+        - containerPort: 80
+        volumeMounts:
+        - name: tmp-volume
+          mountPath: /tmp
+        - name: cache-volume
+          mountPath: /var/cache/nginx
+        - name: run-volume
+          mountPath: /var/run
+      
+      - name: apache-exporter
+        image: lusotycoon/apache-exporter:latest
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+        args:
+          - "--scrape_uri=http://localhost/server-status?auto"
+        ports:
+          - containerPort: 9117
+        resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+      
+      volumes:
+      - name: apache-config-volume
+        configMap:
+          name: apache-status-config
+      - name: tmp-volume
+        emptyDir: {}
+      - name: cache-volume
+        emptyDir: {}
+      - name: run-volume
+        emptyDir: {}
+
+          

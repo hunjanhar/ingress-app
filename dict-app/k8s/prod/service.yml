@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: dict-app-service
+  namespace: dict-app-ns
+  labels:
+    app: dict-app
+spec:
+  selector:
+    app: dict-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+
+    - name: metrics
+      port: 9117
+      targetPort: 9117

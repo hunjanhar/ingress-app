@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dict-ingress
+  namespace: dict-app-ns
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: dict.DYNAMIC_IP.nip.io
+      http:
+        paths:
+        - pathType: Prefix
+          path: /
+          backend:
+            service:
+              name: dict-app-service
+              port: 
+                number: 80

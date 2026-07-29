@@ -1,0 +1,10 @@
+version: '3.8'
+
+services:
+  app:
+    container_name: latest
+    build: .
+    image: dict-app:latest
+    ports:
+      - "8000:80"
+

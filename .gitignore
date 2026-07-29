@@ -1,0 +1,16 @@
+.env
+.env.example
+.DS_Store
+*.pem
+*.key
+*.pub
+ingress-key-ec2
+terraform.tfstate
+terraform.tfstate.backup
+.terraform/
+.terraform.lock.hcl
+scripts/
+.vscode/
+.idea/
+*.log
+dev

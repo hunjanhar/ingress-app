@@ -1,0 +1,9 @@
+terraform
+remote-infa
+.DS_Store
+.Thunbs.db
+.env.example
+dev
+scripts
+docker-compose.yml
+.gitignore

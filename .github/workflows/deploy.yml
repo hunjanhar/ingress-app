@@ -1,0 +1,57 @@
+name: Deploy Workflow
+
+on:
+  workflow_call:
+    inputs:
+      ec2_ip: { required: true, type: string }
+      image_tag: { required: true, type: string }
+    secrets:
+      private_key: { required: true }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Inject Live Data into Manifests
+        run: |
+          echo "Injecting IP (${{ inputs.ec2_ip }}) and Tag (${{ inputs.image_tag }}) into all templates..."
+          set -e
+          for app in dict-app news-app ; do
+            if [ -d "./$app/k8s/prod" ]; then
+              sed -i "s|image: hunjanhar/$app:.*|image: hunjanhar/$app:${{ inputs.image_tag }}|g" ./$app/k8s/prod/*.yml || true
+              sed -i "s|DYNAMIC_IP|${{ inputs.ec2_ip }}|g" ./$app/k8s/prod/*.yml || true
+            fi
+          done
+
+      - name: Setup Private SSH Key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.private_key }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H ${{ inputs.ec2_ip }} >> ~/.ssh/known_hosts
+
+      - name: Sync Manifests to EC2
+        run: |
+          ssh ubuntu@${{ inputs.ec2_ip }} "mkdir -p /tmp/dict-app /tmp/news-app"
+          scp -r ./dict-app/k8s/prod/. ubuntu@${{ inputs.ec2_ip }}:/tmp/dict-app/
+          scp -r ./news-app/k8s/prod/. ubuntu@${{ inputs.ec2_ip }}:/tmp/news-app/
+
+      - name: Deploy Manifests via SSH
+        run: |
+          ssh ubuntu@${{ inputs.ec2_ip }} "
+            kubectl apply -k /tmp/dict-app/.
+            kubectl apply -k /tmp/news-app/.
+          "
+      
+      - name: Enable Services in Background
+        run: |
+          ssh ubuntu@${{ inputs.ec2_ip }} "
+          mkdir -p /tmp/logs
+          sudo killall kubectl || true
+          nohup kubectl port-forward svc/prometheus-stack-grafana 3000:80 -n monitoring --address 0.0.0.0 > /tmp/logs/log-grafana.txt 2>&1 &
+          nohup kubectl port-forward svc/prometheus-stack-kube-prom-prometheus 9090:9090 -n monitoring --address 0.0.0.0 > /tmp/logs/log-prometheus.txt 2>&1 &
+          nohup kubectl port-forward svc/ingress-nginx-controller 8080:80 -n ingress-nginx --address 0.0.0.0  > /tmp/logs/log-application.txt 2>&1 &
+          "

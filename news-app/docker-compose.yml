@@ -1,0 +1,9 @@
+version: '3.8'
+
+services:
+  app:
+    container_name: news-app
+    build: .
+    image: news-app:latest
+    ports:
+      - "8080:80"

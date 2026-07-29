@@ -1,0 +1,82 @@
+name: Notify Workflow
+
+on:
+    workflow_call:
+        inputs:
+            ec2_ip:
+                required: true
+                type: string
+            test_result:
+                required: true
+                type: string
+            security_result: 
+                required: true
+                type: string
+            build_result:
+                required: true
+                type: string
+            deploy_result:
+                required: true
+                type: string
+            github_repo:
+                required: true
+                type: string
+            github_repo_id:
+                required: true
+                type: string
+        secrets:
+            MAIL_USERNAME:
+              required: true
+            MAIL_APP_PASSWORD:
+              required: true
+            EMAIL:
+              required: true
+
+jobs:
+    notify:
+        runs-on: ubuntu-latest
+        steps:
+        - name: Set Status Color and Icon
+          id: status
+          run: |
+            if [[ "${{ inputs.deploy_result }}" == "success" ]]; then
+              echo "color=#27ae60" >> $GITHUB_OUTPUT
+              echo "icon=🎉" >> $GITHUB_OUTPUT
+              echo "title=Deployment Successful" >> $GITHUB_OUTPUT
+            else
+              echo "color=#e74c3c" >> $GITHUB_OUTPUT
+              echo "icon=⚠️" >> $GITHUB_OUTPUT
+              echo "title=Pipeline Failed" >> $GITHUB_OUTPUT
+            fi
+
+        - name: Send HTML Email
+          uses: dawidd6/action-send-mail@v3
+          with:
+            server_address: smtp.gmail.com
+            server_port: 465
+            username: ${{ secrets.MAIL_USERNAME }}
+            password: ${{ secrets.MAIL_APP_PASSWORD }}
+            subject: "Pipeline Status: ${{ inputs.deploy_result == 'success' && 'Success' || 'Failed' }} - ${{ inputs.github_repo }}"
+            to: ${{ secrets.EMAIL }}
+            from: GitHub Actions
+            html_body: |
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 20px auto; border: 1px solid #ddd; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                <div style="background-color: ${{ steps.status.outputs.color }}; color: white; padding: 20px; text-align: center;">
+                  <h1 style="margin: 0;">${{ steps.status.outputs.icon }} ${{ steps.status.outputs.title }}</h1>
+                </div>
+                <div style="padding: 25px;">
+                  <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+                    <tr><td style="padding: 10px; border-bottom: 1px solid #eee;"><b>Test:</b></td><td style="padding: 10px; border-bottom: 1px solid #eee;">${{ inputs.test_result }}</td></tr>
+                    <tr><td style="padding: 10px; border-bottom: 1px solid #eee;"><b>Security Scan:</b></td><td style="padding: 10px; border-bottom: 1px solid #eee;">${{ inputs.security_result }}</td></tr>
+                    <tr><td style="padding: 10px; border-bottom: 1px solid #eee;"><b>Build:</b></td><td style="padding: 10px; border-bottom: 1px solid #eee;">${{ inputs.build_result }}</td></tr>
+                    <tr><td style="padding: 10px; border-bottom: 1px solid #eee;"><b>Deploy:</b></td><td style="padding: 10px; border-bottom: 1px solid #eee;">${{ inputs.deploy_result }}</td></tr>
+                  </table>
+                  
+                  <div style="background: #f4f4f4; padding: 15px; border-radius: 8px; margin-bottom: 20px;">
+                    <p style="margin: 5px 0;"><b>Dictionary App:</b> http://dict.${{ inputs.ec2_ip }}.nip.io:8080</p>
+                    <p style="margin: 5px 0;"><b>News App:</b> http://news.${{ inputs.ec2_ip }}.nip.io:8080</p>
+                  </div>
+                  
+                  <a href="https://github.com/${{ inputs.github_repo }}/actions/runs/${{ inputs.github_repo_id }}" style="display: block; width: 100%; padding: 15px; background-color: #3498db; color: white; text-align: center; text-decoration: none; border-radius: 6px; font-weight: bold;">View Pipeline Logs</a>
+                </div>
+              </div>
